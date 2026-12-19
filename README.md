@@ -109,7 +109,7 @@ seed-shaped string (`S...`) is refused by both the capture tool and the validato
 | Indicator | Value | Source |
 |---|---|---|
 | Verified Captures | **15 accounts** (12 Mainnet, 3 Test) | `fixtures/` |
-| Test Suite | **707 passing** | `python -m unittest` |
+| Test Suite | **723 passing** | `python -m unittest` |
 | Integrity Assurance | **SHA-256 sidecars verified** | `validate.py` |
 | Safety Invariant | **Zero secret keys (`S...`)** | Validator enforced |
 <!-- METRICS:END -->
@@ -159,6 +159,11 @@ from pathlib import Path
 fixture = Path("stellar-account-fixtures/fixtures/multisig-custody/account.json")
 account = json.loads(fixture.read_text())
 ```
+
+When you vendor a fixture, copy `fixture.toml` with `account.json`: the sidecar is the only
+record of the network, ledger, capture time and digest the bytes belong to.
+[Vendoring a fixture together with its sidecar](docs/consumers/vendoring.md) shows the copy,
+a loader that checks the digest, and how to carry the provenance into a test.
 
 Consumers can pin fixtures by content instead of repository commit using `tools/manifest.py`.
 The tool prints one JSON line per fixture with its `id`, `account_id`, `network`, `ledger`, and `sha256`:
@@ -258,7 +263,11 @@ sidecars and the tooling.
 
 Sibling projects: [Gauge](https://github.com/posture-sec/guage), which reads a real Stellar account
 and evaluates rules against it, and
-[Airlock](https://github.com/posture-sec/airlock), which scans Stellar repositories. Both were the
+[Airlock](https://github.com/posture-sec/airlock), which scans Stellar repositories. Each has a
+guide to pointing its tests at this corpus: [Gauge rule tests](docs/consumers/gauge.md), which
+select a fixture by shape label and keep the expectation in Gauge, and
+[Airlock detector tests](docs/consumers/airlock.md), which pair trigger fixtures with
+`default-plain` as the false-positive baseline. Both were the
 reason this corpus exists, and neither has been pointed at these fixtures yet: that is gate G5, and
 until a consumer names the two or more files it reads in its own test suite the sentence above
 describes intent rather than a run.
