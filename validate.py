@@ -17,6 +17,7 @@ all (missing directory, unreadable root, unknown key in a manifest).
 from __future__ import annotations
 
 import argparse
+import codecs
 import hashlib
 import json
 import re
@@ -64,6 +65,9 @@ SHA_SHAPE = re.compile(r"^[0-9a-f]{64}$")
 ROOT_SIDECAR_KEYS = {"url", "captured_at", "sha256"}
 ROOT_SIDECAR_MISSING = "missing; every root document must have a sha256 sidecar"
 ALLOWED_FILES = {"account.json", "fixture.toml"}
+BOM_PROBLEM = (
+    "sidecar starts with a UTF-8 byte order mark (EF BB BF); save it as UTF-8 without a BOM"
+)
 MISSING_ROOT = "missing; every network used must have its root document"
 AUTH_FLAGS = (
     "auth_required",
@@ -247,6 +251,12 @@ def load_manifest(corpus: Corpus, path: Path, where: str) -> dict | None:
     raw = path.read_bytes()
     if b"\r" in raw:
         corpus.error(where, "sidecar has CRLF line endings")
+    # An editor that saves "UTF-8 with BOM" puts three invisible bytes before the first key.
+    # tomllib then refuses line 1 without saying why, so the BOM is named and refused here,
+    # never stripped: a sidecar is read as the bytes on disk, and those bytes are wrong.
+    if raw.startswith(codecs.BOM_UTF8):
+        corpus.error(where, BOM_PROBLEM)
+        return None
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -286,12 +296,20 @@ def seed_findings(text: str, label: str) -> list[str]:
     different version byte, so a shape match is already a refusal. Decoding it
     adds nothing a reader should trust; the note just says whether the token is
     a fabricated shape or a key that really exists.
+
+    Each finding gives the 1-based line and column of the match and its length, read from
+    the text as it is, with no parse: a malformed file still gets a position. The token
+    itself is never in the message, because a real seed in a report is a leak.
     """
     found = []
-    for token in SEED_SHAPE.findall(text):
+    for match in SEED_SHAPE.finditer(text):
+        token = match.group()
         suffix = " and its checksum verifies" if is_valid_seed(token) else ""
+        line = text.count("\n", 0, match.start()) + 1
+        column = match.start() - (text.rfind("\n", 0, match.start()) + 1) + 1
         found.append(
-            f"{label} contains a seed-shaped string{suffix}; the corpus holds public data only"
+            f"{label} contains a seed-shaped string{suffix} at line {line}, column {column} "
+            f"({len(token)} characters); the corpus holds public data only"
         )
     return found
 
