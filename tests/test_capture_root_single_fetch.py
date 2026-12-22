@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 
-import capture  # noqa: E402
+from tools import capture  # noqa: E402
 
 ACCOUNT_ID = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
 ENDPOINT = capture.ENDPOINTS["public"]
@@ -81,7 +81,10 @@ class RootSingleFetch(unittest.TestCase):
 
     def test_a_root_that_changes_between_reads_cannot_replace_the_verified_one(self) -> None:
         # Under the old double fetch the second read, here a wrong network, was written.
-        other = {"network_passphrase": "Test SDF Network ; September 2015", "horizon_version": "x"}
+        other: dict[str, object] = {
+            "network_passphrase": "Test SDF Network ; September 2015",
+            "horizon_version": "x",
+        }
         network = FakeNetwork([good_root(), other])
 
         self.run_capture(network)

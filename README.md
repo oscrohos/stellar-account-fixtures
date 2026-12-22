@@ -75,6 +75,9 @@ SHA-256 of the bytes next to it. `validate.py` recomputes all of that and fails 
 sidecar no longer describes its capture, or if a `shape` label is not visible in the
 bytes.
 
+See [Why this corpus carries no expectations or rule ids](docs/consumers/no-expectations.md)
+for the separation between objective chain data and security evaluation.
+
 ```
 $ python3 validate.py --report
 fixtures/asset-heavy-exchange: has_home_domain, many_balances, master_is_signer, no_data, no_inflation, not_sponsored, single_signer, sponsoring, thresholds_zero
@@ -109,7 +112,7 @@ seed-shaped string (`S...`) is refused by both the capture tool and the validato
 | Indicator | Value | Source |
 |---|---|---|
 | Verified Captures | **15 accounts** (12 Mainnet, 3 Test) | `fixtures/` |
-| Test Suite | **763 passing** | `python -m unittest` |
+| Test Suite | **810 passing** | `python -m unittest` |
 | Integrity Assurance | **SHA-256 sidecars verified** | `validate.py` |
 | Safety Invariant | **Zero secret keys (`S...`)** | Validator enforced |
 <!-- METRICS:END -->
@@ -160,10 +163,11 @@ fixture = Path("stellar-account-fixtures/fixtures/multisig-custody/account.json"
 account = json.loads(fixture.read_text())
 ```
 
-When you vendor a fixture, copy `fixture.toml` with `account.json`: the sidecar is the only
-record of the network, ledger, capture time and digest the bytes belong to.
-[Vendoring a fixture together with its sidecar](docs/consumers/vendoring.md) shows the copy,
-a loader that checks the digest, and how to carry the provenance into a test.
+To load every fixture directory in alphabetical order and parse both files together, run [examples/load_every_fixture.py](examples/load_every_fixture.py):
+
+```bash
+python3 examples/load_every_fixture.py
+```
 
 Consumers can pin fixtures by content instead of repository commit using `tools/manifest.py`.
 The tool prints one JSON line per fixture with its `id`, `account_id`, `network`, `ledger`, and `sha256`,

@@ -28,17 +28,24 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from validate import (  # noqa: E402
+    ALLOWED_FILES,
+    ID_SHAPE,
+    NETWORKS,
+    is_valid_account_id,
+    scenario_error,
+    shapes_of,
+)
 from validate import SEED_SHAPE as VALIDATOR_SEED_SHAPE  # noqa: E402
-from validate import is_valid_account_id, scenario_error, shapes_of  # noqa: E402
 
 ENDPOINTS = {
     "public": "https://horizon.stellar.org",
     "testnet": "https://horizon-testnet.stellar.org",
 }
-PASSPHRASES = {
-    "public": "Public Global Stellar Network ; September 2015",
-    "testnet": "Test SDF Network ; September 2015",
-}
+# The passphrases belong to the validator, which compares a recorded root document
+# against them; deriving the map keeps a correction in one place. The endpoint URLs
+# stay here, beside the requests the tool makes.
+PASSPHRASES = {network: passphrase for network, (_, passphrase) in NETWORKS.items()}
 USER_AGENT = "stellar-account-fixtures-capture/0.1"
 ACCOUNT_CAP = 512_000
 ROOT_CAP = 128_000
@@ -48,7 +55,6 @@ REQUEST_TIMEOUT = 15
 # byte. Catching it here is cheaper than explaining it later.
 SEED_SHAPE = re.compile(VALIDATOR_SEED_SHAPE.pattern.encode("ascii"))
 ACCOUNT_SHAPE = re.compile(r"^G[A-Z2-7]{55}$")
-ID_SHAPE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 
 class Refused(Exception):
@@ -198,6 +204,16 @@ def existing_ledger(directory: Path) -> int:
     return ledger
 
 
+def unexpected_entries(directory: Path) -> list[str]:
+    """Names in `directory` the schema does not allow, sorted and never followed.
+
+    Only entry names are read, so a symlink is reported by its own name and never
+    traversed. Nothing is deleted: --update refuses instead of removing a file a
+    contributor may have meant to keep.
+    """
+    return sorted(entry.name for entry in directory.iterdir() if entry.name not in ALLOWED_FILES)
+
+
 def capture(
     fixture_id: str, account_id: str, scenario: str, network: str, root: Path, update: bool
 ) -> Path:
@@ -226,6 +242,12 @@ def capture(
         if not update:
             raise Refused(f"{directory} already exists; pass --update to replace it")
         previous_ledger = existing_ledger(directory)
+        extra = unexpected_entries(directory)
+        if extra:
+            raise Refused(
+                f"{directory} has unexpected file(s): {', '.join(extra)}; "
+                f"only {', '.join(sorted(ALLOWED_FILES))} belong in a fixture"
+            )
     endpoint = ENDPOINTS[network]
     core, root_body = read_root(endpoint, PASSPHRASES[network])
 

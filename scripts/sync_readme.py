@@ -43,6 +43,10 @@ class UnreadableSidecar(Exception):
     """A fixture.toml that cannot be read or parsed; the message names it."""
 
 
+class TestCountError(RuntimeError):
+    """A test suite that cannot load; the message says which part failed."""
+
+
 def read_sidecar(sidecar: Path) -> dict:
     """Parse one fixture sidecar, or raise UnreadableSidecar naming it and saying why."""
     where = f"fixtures/{sidecar.parent.name}/{sidecar.name}"
@@ -60,8 +64,16 @@ def read_sidecar(sidecar: Path) -> dict:
 
 
 def count_fixtures() -> int:
+    """Count fixture directories that hold both account.json and fixture.toml.
+
+    A missing fixtures/ directory counts as zero, not as the last known value: the count
+    is a measurement of what is on disk, and a checkout where the corpus did not
+    materialise must not publish a number, so --check reports it as stale instead of
+    passing on a machine that holds no corpus. Zero matches count_networks(), which
+    returns (0, 0) for the same absence.
+    """
     if not FIXTURES_DIR.is_dir():
-        return 9
+        return 0
     return len(
         [
             p
@@ -95,7 +107,10 @@ def count_networks() -> tuple[int, int]:
 
 def count_tests() -> int:
     sys.path.insert(0, str(REPO_ROOT))
-    import test_validate
+    try:
+        import test_validate
+    except Exception as exc:
+        raise TestCountError(f"test_validate failed to load: {exc}") from None
 
     suite1 = unittest.defaultTestLoader.loadTestsFromModule(test_validate)
     count1 = suite1.countTestCases()
@@ -103,7 +118,8 @@ def count_tests() -> int:
     loader = unittest.TestLoader()
     suite2 = loader.discover(str(REPO_ROOT / "tests"), pattern="test_*.py")
     if loader.errors:
-        raise RuntimeError("test discovery failed:\n" + "\n".join(map(str, loader.errors)))
+        detail = " ".join(str(error).strip().splitlines()[-1] for error in loader.errors)
+        raise TestCountError(f"test discovery failed: {detail}")
 
     return count1 + suite2.countTestCases()
 
@@ -312,7 +328,7 @@ def main() -> int:
 
     try:
         ok = sync(check=args.check)
-    except UnreadableSidecar as exc:
+    except (UnreadableSidecar, TestCountError) as exc:
         print(f"sync_readme: {exc}", file=sys.stderr)
         return 2
     return 0 if ok else 1

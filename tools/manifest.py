@@ -5,6 +5,13 @@ Prints one JSON object per line with id, account_id, network, ledger, kind, sha2
 manifest_version, sorted by id, allowing consumer test suites (such as Gauge) to pin the corpus
 by cryptographic content rather than repository commit hash.
 
+Usage:
+    python3 tools/manifest.py [--fixtures-dir <dir>]
+
+With ``--fixtures-dir <dir>`` the manifest is read from that directory instead of the
+repository checkout, so a consumer can pin a vendored copy without importing this module. An
+absent directory prints one line on stderr and exits non-zero.
+
 ``manifest_version`` is the version of this record's shape, carried on every record rather than
 on a header line: a consumer that reads each line as a fixture keeps working, and one that
 cares can refuse a version it does not know. It is ``MANIFEST_VERSION`` and moves only when a
@@ -100,11 +107,22 @@ def build_manifest(fixtures_dir: Path | None = None) -> list[dict[str, object]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument(
+        "--fixtures-dir",
+        type=Path,
+        default=None,
+        help="read fixtures from this directory instead of the repository checkout",
+    )
+    args = parser.parse_args()
 
-    incomplete = find_incomplete()
+    fixtures_dir = args.fixtures_dir
+    if fixtures_dir is not None and not fixtures_dir.is_dir():
+        print(f"manifest: no fixtures directory at {fixtures_dir}", file=sys.stderr)
+        return 1
+
+    incomplete = find_incomplete(fixtures_dir)
     try:
-        records = build_manifest()
+        records = build_manifest(fixtures_dir)
     except ManifestError as exc:
         print(f"manifest: {exc}", file=sys.stderr)
         return 1

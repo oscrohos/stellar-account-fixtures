@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -22,14 +23,30 @@ FIXTURES_DIR = REPO_ROOT / "fixtures"
 MANIFEST_SCRIPT = REPO_ROOT / "tools" / "manifest.py"
 
 
+def fixture_count(fixtures_dir: Path) -> int:
+    """Directories holding both fixture files, the rule `build_manifest()` reads by."""
+    return sum(
+        (p / "account.json").is_file() and (p / "fixture.toml").is_file()
+        for p in fixtures_dir.iterdir()
+        if p.is_dir()
+    )
+
+
 class ManifestTest(unittest.TestCase):
     def test_build_manifest_returns_all_fixtures(self) -> None:
         records = build_manifest()
-        expected_count = len(
-            [p for p in FIXTURES_DIR.iterdir() if p.is_dir() and (p / "fixture.toml").is_file()]
-        )
-        self.assertEqual(len(records), expected_count)
-        self.assertEqual(len(records), 15)
+        self.assertGreater(len(records), 0)
+        self.assertEqual(len(records), fixture_count(FIXTURES_DIR))
+
+    def test_an_extra_fixture_directory_changes_the_count(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("one", "two"):
+                (Path(tmp) / name).mkdir()
+                (Path(tmp) / name / "account.json").write_text("{}", encoding="utf-8")
+                (Path(tmp) / name / "fixture.toml").write_text("", encoding="utf-8")
+                records = build_manifest(Path(tmp))
+                self.assertEqual(len(records), fixture_count(Path(tmp)))
+            self.assertEqual(len(records), 2)
 
     def test_build_manifest_is_sorted_by_id(self) -> None:
         records = build_manifest()
@@ -61,7 +78,7 @@ class ManifestTest(unittest.TestCase):
             check=True,
         )
         lines = [line.strip() for line in res.stdout.splitlines() if line.strip()]
-        self.assertEqual(len(lines), 15)
+        self.assertEqual(len(lines), fixture_count(FIXTURES_DIR))
         for line in lines:
             parsed = json.loads(line)
             self.assertIsInstance(parsed, dict)
